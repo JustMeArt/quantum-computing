@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>H gate as a rotation</title>
+<style>
+:root { color-scheme: light dark; --bg:#fbfbfa; --ink:#1d2328; --soft:#5b656e; --line:#aab3ba; --ball:#eef1f3; --state:#1668b8; --axis:#b4500b; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#15191c; --ink:#e8ecef; --soft:#a3adb5; --line:#5d6870; --ball:#1f262b; --state:#6cb4f5; --axis:#f09a55; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, sans-serif; }
+main { max-width:1000px; margin:0 auto; padding:24px 16px; display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap:16px 40px; align-items:center; }
+h1 { font-size:1.5rem; line-height:1.25; margin:0; }
+header { grid-column:1/-1; max-width:65ch; }
+p { margin:8px 0 0; }
+svg { width:100%; display:block; }
+svg text { font:16px system-ui, sans-serif; fill:var(--ink); }
+fieldset { border:0; padding:0; margin:0 0 16px; display:flex; flex-wrap:wrap; gap:4px 18px; }
+legend { padding:0; font-weight:600; }
+label { cursor:pointer; }
+input[type=range] { width:100%; margin:8px 0 0; accent-color:var(--state); }
+.ticks { display:flex; justify-content:space-between; color:var(--soft); font-size:.875rem; }
+button { font:inherit; font-weight:600; margin:14px 0; padding:8px 18px; border:0; border-radius:6px; background:var(--state); color:var(--bg); cursor:pointer; }
+:focus-visible { outline:2px solid var(--axis); outline-offset:2px; }
+table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+th, td { text-align:left; padding:6px 8px 6px 0; border-bottom:1px solid var(--line); }
+th { font-weight:600; }
+td { font-family:ui-monospace, monospace; }
+#where { min-height:3em; }
+.note { color:var(--soft); font-size:.9375rem; }
+.k-axis { color:var(--axis); font-weight:600; }
+.k-state { color:var(--state); font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>H is a half turn around a tilted axis</h1>
+<p>The <span class="k-state">blue arrow</span> is the qubit. The <span class="k-axis">orange line</span> is the axis H turns it around, halfway between |0⟩ and |+⟩.</p>
+</header>
+<svg id="pic" viewBox="0 0 440 420" role="img" aria-label="Sphere with the qubit drawn as an arrow, turning around the H axis"></svg>
+<section>
+<fieldset id="starts"><legend>Start state</legend></fieldset>
+<label for="turn"><b>Turn: <span id="deg"></span>°</b></label>
+<input id="turn" type="range" min="0" max="360" value="0">
+<div class="ticks"><span>start</span><span>H once</span><span>H twice</span></div>
+<button id="go">Apply H</button>
+<table>
+<tr><th scope="row">q.zero</th><td id="a"></td></tr>
+<tr><th scope="row">q.one</th><td id="b"></td></tr>
+<tr><th scope="row">chance of 0</th><td id="p0"></td></tr>
+<tr><th scope="row">chance of 1</th><td id="p1"></td></tr>
+</table>
+<p id="where"></p>
+<p class="note">|+⟩ has amplitudes 0.707 and 0.707. |−⟩ has 0.707 and −0.707. Both measure 50/50; only the sign differs, so they sit on opposite sides of the sphere.</p>
+</section>
+</main>
+<script>
+const R = Math.SQRT1_2;
+const STARTS = { '|0⟩':[1,0], '|1⟩':[0,1], '|+⟩':[R,R], '|−⟩':[R,-R] };
+
+// State after turning by t radians around the H axis.
+// = (s + Hs)/2 + e^(it) * (s - Hs)/2, so t = pi gives exactly hGate(s).
+function turned([z, o], t) {
+  const h = [(z+o)*R, (z-o)*R];
+  return [z, o].map((s, i) => [(s+h[i])/2 + Math.cos(t)*(s-h[i])/2, Math.sin(t)*(s-h[i])/2]);
+}
+// Amplitudes (as [re, im]) -> point on the sphere.
+function bloch([[ar,ai],[br,bi]]) {
+  return [2*(ar*br+ai*bi), 2*(ar*bi-ai*br), ar*ar+ai*ai-br*br-bi*bi];
+}
+
+const AZ = -Math.PI/3, EL = 0.31, CX = 220, CY = 210, S = 150;
+function project([x,y,z]) {
+  const right = -Math.sin(AZ)*x + Math.cos(AZ)*y;
+  const toward = Math.cos(AZ)*x + Math.sin(AZ)*y;
+  return [CX + S*right, CY - S*(Math.cos(EL)*z - Math.sin(EL)*toward), Math.cos(EL)*toward + Math.sin(EL)*z];
+}
+// Polyline on the sphere; the part behind it is dashed.
+function curve(f, from, to, style) {
+  let out = '', run = [], back = null;
+  const n = Math.max(1, Math.ceil(Math.abs(to-from)*30));
+  const flush = () => {
+    if (run.length > 1) out += `<polyline points="${run.join(' ')}" fill="none" ${style} ${back ? 'stroke-dasharray="3 5"' : ''}/>`;
+  };
+  for (let i = 0; i <= n; i++) {
+    const p = project(f(from + (to-from)*i/n)), b = p[2] < -1e-9, xy = p[0].toFixed(1)+','+p[1].toFixed(1);
+    if (back !== null && b !== back) { run.push(xy); flush(); run = []; }
+    back = b;
+    run.push(xy);
+  }
+  flush();
+  return out;
+}
+function line(p, q, style) {
+  const a = project(p), b = project(q);
+  return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" ${style}/>`;
+}
+function label(p, text, dx, dy, style = '') {
+  const a = project(p);
+  return `<text x="${a[0]+dx}" y="${a[1]+dy}" text-anchor="middle" ${style}>${text}</text>`;
+}
+function draw(start, t) {
+  const grey = 'stroke="var(--line)" stroke-width="1.3"', k = 1.22*R;
+  const path = u => bloch(turned(start, u));
+  const [x, y] = project(path(t)), ang = Math.atan2(y-CY, x-CX), len = Math.hypot(x-CX, y-CY);
+  const wing = d => `${x-14*Math.cos(ang+d)},${y-14*Math.sin(ang+d)}`;
+  return `<circle cx="${CX}" cy="${CY}" r="${S}" style="fill:var(--ball)" ${grey}/>`
+    + curve(u => [Math.cos(u), Math.sin(u), 0], 0, 2*Math.PI, grey)
+    + line([0,0,-1], [0,0,1], grey) + line([-1,0,0], [1,0,0], grey)
+    + line([-k,0,-k], [k,0,k], 'stroke="var(--axis)" stroke-width="3"')
+    + label([k,0,k], 'H axis', 30, -6, 'style="fill:var(--axis);font-weight:600"')
+    + curve(path, 0, 2*Math.PI, 'stroke="var(--state)" stroke-width="1.2" opacity=".55"')
+    + curve(path, 0, t, 'stroke="var(--state)" stroke-width="3.5"')
+    + `<line x1="${CX}" y1="${CY}" x2="${x}" y2="${y}" stroke="var(--state)" stroke-width="4"/>`
+    + (len > 16 ? `<polygon points="${x},${y} ${wing(.45)} ${wing(-.45)}" fill="var(--state)"/>` : `<circle cx="${x}" cy="${y}" r="5" fill="var(--state)"/>`)
+    + label([0,0,1], '|0⟩', 0, -16) + label([0,0,-1], '|1⟩', 0, 28)
+    + label([1,0,0], '|+⟩', 36, 10) + label([-1,0,0], '|−⟩', -36, 4);
+}
+function fmt([re, im]) {
+  const c = v => Math.abs(v) < 5e-4 ? 0 : v;
+  re = c(re); im = c(im);
+  const s = (re < 0 ? '−' : '') + Math.abs(re).toFixed(3);
+  return im ? `${s} ${im < 0 ? '−' : '+'} ${Math.abs(im).toFixed(3)}i` : s;
+}
+const nameOf = amps => Object.keys(STARTS).find(n => STARTS[n].every((s, i) => Math.hypot(amps[i][0]-s, amps[i][1]) < 1e-6));
+
+if (typeof document !== 'undefined') {
+  const $ = id => document.getElementById(id);
+  let start = '|0⟩', timer = 0;
+  $('starts').insertAdjacentHTML('beforeend', Object.keys(STARTS).map(n =>
+    `<label><input type="radio" name="s" value="${n}" ${n === start ? 'checked' : ''}> ${n}</label>`).join(''));
+  function show(deg) {
+    const t = deg*Math.PI/180, amps = turned(STARTS[start], t), p = amps.map(([r, i]) => r*r+i*i);
+    $('turn').value = deg;
+    $('deg').textContent = Math.round(deg);
+    $('pic').innerHTML = draw(STARTS[start], t);
+    $('a').textContent = fmt(amps[0]);
+    $('b').textContent = fmt(amps[1]);
+    $('p0').textContent = (100*p[0]).toFixed(1)+' %';
+    $('p1').textContent = (100*p[1]).toFixed(1)+' %';
+    $('where').textContent = deg === 0 ? `At the start: ${start}.`
+      : deg === 180 ? `H once: ${start} became ${nameOf(amps)}. These are the numbers hGate(q) returns.`
+      : deg === 360 ? `H twice: a full turn, back at ${start}.`
+      : 'Partway through a turn. Your hGate jumps straight from 0° to 180°.';
+  }
+  const stop = () => cancelAnimationFrame(timer);
+  $('turn').oninput = e => { stop(); show(+e.target.value); };
+  $('starts').onchange = e => { stop(); start = e.target.value; show(0); };
+  $('go').onclick = () => {
+    stop();
+    let from = +$('turn').value;
+    if (from >= 360) from = 0;
+    const to = from < 180 ? 180 : 360, t0 = performance.now(), ms = (to-from)*10;
+    const step = now => {
+      const f = Math.min(1, Math.max(0, (now-t0)/ms));
+      show(f === 1 ? to : from + (to-from)*f);
+      if (f < 1) timer = requestAnimationFrame(step);
+    };
+    timer = requestAnimationFrame(step);
+  };
+  show(0);
+}
+</script>
+</body>
+</html>
