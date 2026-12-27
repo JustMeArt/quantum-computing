@@ -4,7 +4,7 @@ What I build while learning quantum computing: small simulators in C to see how 
 
 ## C simulators: `c-sim/`
 
-A quantum state is a list of numbers, one amplitude per possible result. A gate changes that list.
+A quantum state is a list of numbers, one amplitude per possible result. A gate changes that list. I write the C code myself.
 
 - **`1qSim`**: one qubit with X, H, Z and measuring.
 - **`2qSim`**: two qubits with X, H, CNOT and measuring. It began with one function per gate and qubit (`hGate0`, `hGate1`). `applyGate` replaces those for any one-qubit gate. The old functions are still there on purpose, to show the way.
