@@ -1,0 +1,12 @@
+# compiled C programs
+c-sim/*/main
+
+# Python
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+
+# personal notes, only on my machine
+/knowledge.md
+/quantum-plan.md
+/docs/
